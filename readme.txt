@@ -4,7 +4,7 @@ Tags: admin notices, notices, dashboard, admin, clutter
 Requires at least: 6.7
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 2.5.10
+Stable tag: 2.5.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Support link: https://github.com/hackrepair/disable-other-plugin-notices/discussions
@@ -33,16 +33,17 @@ Grouping is on the moment the plugin is activated. Any user who prefers the old 
 
 = What it does not do =
 
-It does not delete notices, dismiss them on your behalf, write to other plugins' options, phone home, collect analytics, add a menu item, add a settings page, add an upsell, or display a notice of its own. It runs only in wp-admin and does nothing on the front end.
+It does not delete notices, dismiss them on your behalf, write to other plugins' options, collect analytics, add a menu item, add a settings page, add an upsell, or display a notice of its own. Its only outbound request is the update check described below. Notice grouping runs only in wp-admin; on the front end it prints nothing.
 
 = For developers =
 
-Four filters are available:
+Five filters are available:
 
 * `dopn_grouping_enabled` - override the per-user setting.
 * `dopn_collapse_notice` - keep an individual notice in its normal position.
 * `dopn_panel_open` - render the panel expanded instead of collapsed.
 * `dopn_show_screen_option` - suppress the Screen Options checkbox on a specific screen.
+* `dopn_js_late_banner_selectors` - add CSS selectors for banners that another plugin inserts with JavaScript after the page loads.
 
 == Installation ==
 
@@ -78,7 +79,7 @@ Yes. The notice callback runs at its original hook and priority. Its output is s
 
 = Are there notices it cannot catch? =
 
-Yes, and this is worth knowing before you install. The plugin works with notices registered on the standard WordPress notice hooks, which is how the overwhelming majority are printed. A plugin that echoes its notice directly into the page from some other hook, or that injects one with JavaScript after the page loads, is printing outside the system and will keep appearing in its usual place.
+Yes, and this is worth knowing before you install. The plugin works with notices registered on the standard WordPress notice hooks, which is how the overwhelming majority are printed. Banners that a plugin inserts with JavaScript after the page loads are moved only when they match a known selector, such as Elementor's conversion banner; others can be added with the `dopn_js_late_banner_selectors` filter. A plugin that echoes its notice directly into the page from some other hook is printing outside the system and will keep appearing in its usual place.
 
 = Does it work on multisite? =
 
@@ -109,7 +110,7 @@ No automatic security alert classification is performed; configure exact exclusi
 
 = What data does the plugin store? =
 
-One user meta value per user who changes the setting, recording whether grouping is on. Nothing else is written to the database. Uninstalling the plugin deletes that value for every user.
+One user meta value per user who changes the setting, recording whether grouping is on. The update checker also keeps a small record of its last GitHub check and a scheduled check event, and a short-lived note is saved if GitHub rate-limits a check. Uninstalling the plugin deletes all of these.
 
 = How do updates work? =
 
@@ -126,6 +127,11 @@ If you found this plugin helpful, please [buy Jim a cup of coffee?](https://hack
 Questions and Feedback: For questions, ideas, or help with the plugin, [visit GitHub Discussions](https://github.com/hackrepair/disable-other-plugin-notices/discussions).
 
 == Changelog ==
+
+= 2.5.11 =
+* View Details now shows the version of the available update instead of the installed version.
+* Uninstalling now also removes the update checker's saved data, temporary notes and scheduled check.
+* Corrected the readme on stored data, JavaScript banners and the available filters.
 
 = 2.5.10 =
 * The Other THRG Plugins tab in View Details now lists Bunker and Stickies and ends with a donation note.

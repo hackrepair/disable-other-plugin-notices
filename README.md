@@ -56,7 +56,7 @@ Update checks use [Plugin Update Checker](https://github.com/YahnisElsts/plugin-
 
 ## What it does not do
 
-It does not delete notices, dismiss them on your behalf, write to other plugins' options, collect analytics, add a menu item, add a settings page, add an upsell, or display a notice of its own. It runs only in `wp-admin` and does nothing on the front end. The only outbound request it makes is the periodic update check against this repository, covered in [Updates](#updates) above; nothing about your site's content, users, or configuration is included in it.
+It does not delete notices, dismiss them on your behalf, write to other plugins' options, collect analytics, add a menu item, add a settings page, add an upsell, or display a notice of its own. Notice grouping runs only in `wp-admin`; on the front end it prints nothing. The only outbound request it makes is the periodic update check against this repository, covered in [Updates](#updates) above; nothing about your site's content, users, or configuration is included in it.
 
 ## Filters
 
@@ -66,6 +66,7 @@ It does not delete notices, dismiss them on your behalf, write to other plugins'
 | `dopn_collapse_notice` | `bool $collapse, string $source, string $hook, int $priority, callable $callback` | Return `false` to keep an exact notice callback in its normal position. The fifth argument is optional for existing filters. |
 | `dopn_panel_open` | `bool $open, int $count` | Render the panel expanded by default instead of collapsed. |
 | `dopn_show_screen_option` | `bool $show, WP_Screen $screen` | Suppress the Screen Options checkbox on a specific screen. |
+| `dopn_js_late_banner_selectors` | `array $selectors` | Add CSS selectors for banners another plugin inserts with JavaScript after page load. |
 
 Example — keep one important plugin's notices out of the panel:
 
@@ -103,7 +104,7 @@ Yes. The plugin handles standard WordPress notice hooks and `in_admin_header`. I
 Yes. Network admin and user admin screens are handled alongside regular admin screens, and the per-user setting follows the user across the network.
 
 **What data does the plugin store?**
-One user meta value per user who changes the setting. Nothing else is written to the database. Uninstalling the plugin deletes that value for every user.
+One user meta value per user who changes the setting. The update checker also keeps a small record of its last GitHub check and a scheduled check event, and a short-lived note is saved if GitHub rate-limits a check. Uninstalling the plugin deletes all of these.
 
 **How can I suggest improvements or report bugs?**
 Use [GitHub Discussions](https://github.com/hackrepair/disable-other-plugin-notices/discussions) for questions, feedback and ideas. Report reproducible bugs through [Issues](https://github.com/hackrepair/disable-other-plugin-notices/issues). Send security reports privately using the contact link below.
@@ -112,7 +113,7 @@ Use [GitHub Discussions](https://github.com/hackrepair/disable-other-plugin-noti
 
 Issues and pull requests are welcome.
 
-Run the repository tests with `php .github/tests/test-notice-collector.php` and `php .github/tests/test-updater.php`. The browser watcher test uses `jsdom`: `node .github/tests/test-banner-watcher.js`. The real `WP_Hook` test takes a WordPress checkout path: `php .github/tests/test-real-wp-hook.php /path/to/wordpress`.
+Run the repository tests with `php .github/tests/test-notice-collector.php`, `php .github/tests/test-updater.php`, `php tests/companion-plugins.php`, `php tests/update-notices.php` and `python3 tests/package-permissions.py`. The browser watcher test uses `jsdom`: `node .github/tests/test-banner-watcher.js`. The real `WP_Hook` test takes a WordPress checkout path: `php .github/tests/test-real-wp-hook.php /path/to/wordpress`.
 
 ## Author and support
 
@@ -128,6 +129,4 @@ GPLv2 or later. See [LICENSE](LICENSE).
 
 See the **Changelog** section of [`readme.txt`](readme.txt).
 
-Compatibility update 2.5.10: Tested up to WordPress 7.1.3.
-
-Compatibility update 2.5.10: Tested up to WordPress 7.1.3.
+2.5.11: View Details shows the available update's version, and uninstall removes the update checker's data.

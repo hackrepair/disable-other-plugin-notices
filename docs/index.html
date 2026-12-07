@@ -324,7 +324,7 @@
       <dt>Does it work on multisite?</dt>
       <dd>Yes. Network admin and user admin screens are handled the same way, and the per-user setting follows the user across the network.</dd>
       <dt>What data does it store?</dt>
-      <dd>One user meta value per user who changes the setting. Nothing else. Uninstalling removes it.</dd>
+      <dd>One user meta value per user who changes the setting, plus the update checker's record of its last GitHub check and its scheduled check. Uninstalling removes all of them.</dd>
       <dt>How do updates work if it's not on WordPress.org?</dt>
       <dd>The plugin checks this repository's releases for a newer version. When one is published, the Plugins screen shows the usual "update available" notice and one-click update. The only outbound request this adds is that periodic check — no site content, users, or configuration is sent.</dd>
     </dl>
