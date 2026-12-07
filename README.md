@@ -98,7 +98,7 @@ For object methods and closures, compare the callable against the original regis
 No. Notices printed by WordPress core are never moved.
 
 **Are there notices it cannot catch?**
-Yes. The plugin handles standard WordPress notice hooks and `in_admin_header`. It also moves late JavaScript banners that match an explicit selector, including Elementor's conversion banner. Direct output from unrelated hooks and JavaScript banners without a configured selector remain in their usual positions.
+Yes. The plugin handles standard WordPress notice hooks and notice output on `in_admin_header`. Other output on `in_admin_header`, such as the WooCommerce header or the ACF toolbar, stays where it is. It also moves late JavaScript banners that match an explicit selector, including Elementor's conversion banner. Direct output from unrelated hooks and JavaScript banners without a configured selector remain in their usual positions.
 
 **Does it work on multisite?**
 Yes. Network admin and user admin screens are handled alongside regular admin screens, and the per-user setting follows the user across the network.
@@ -129,4 +129,4 @@ GPLv2 or later. See [LICENSE](LICENSE).
 
 See the **Changelog** section of [`readme.txt`](readme.txt).
 
-2.5.11: View Details shows the available update's version, and uninstall removes the update checker's data.
+2.5.12: The WooCommerce header and the ACF toolbar stay in place, and notices no longer go missing on WooCommerce Payments or when a settings page prints them late.

@@ -4,7 +4,7 @@ Tags: admin notices, notices, dashboard, admin, clutter
 Requires at least: 6.7
 Tested up to: 7.1.3
 Requires PHP: 7.4
-Stable tag: 2.5.11
+Stable tag: 2.5.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Support link: https://github.com/hackrepair/disable-other-plugin-notices/discussions
@@ -128,6 +128,11 @@ Questions and Feedback: For questions, ideas, or help with the plugin, [visit Gi
 
 == Changelog ==
 
+= 2.5.12 =
+* Fixed: The WooCommerce header bar on Products, Orders, Settings and Status, and the Advanced Custom Fields toolbar, were moved into the collapsed panel. Output printed on `in_admin_header` is now grouped only when it carries a notice class. Page layout stays in place.
+* Fixed: On WooCommerce Settings > Payments, and on other screens where a plugin clears `all_admin_notices`, the panel and everything in it disappeared. The panel is now printed as soon as its hook is removed.
+* Fixed: A message a plugin prints inside its own settings page, after the panel was shown (a "settings saved" notice, for example), was lost. It now prints where the plugin put it. Output already in the panel is not repeated.
+
 = 2.5.11 =
 * View Details now shows the version of the available update instead of the installed version.
 * Uninstalling now also removes the update checker's saved data, temporary notes and scheduled check.
@@ -230,6 +235,9 @@ Questions and Feedback: For questions, ideas, or help with the plugin, [visit Gi
 * Adds the `dopn_grouping_enabled`, `dopn_collapse_notice`, and `dopn_panel_open` filters.
 
 == Upgrade Notice ==
+
+= 2.5.12 =
+Fixes the WooCommerce header and the ACF toolbar being moved into the panel, and notices that went missing on WooCommerce Payments and on some plugin settings pages.
 
 = 2.4.2 =
 Updates the displayed plugin name to match The Hack Repair Guy's other plugins.

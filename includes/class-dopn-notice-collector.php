@@ -29,6 +29,10 @@ defined( 'ABSPATH' ) || exit;
  * @since 2.2.0 Pairs with a client-side watcher for banners a plugin builds
  *              and inserts with JavaScript instead of printing through a
  *              notice hook -- see dopn-banner-watcher.js.
+ * @since 2.5.12 On in_admin_header, only output that looks like a notice is
+ *              grouped; page layout such as the WooCommerce or ACF header
+ *              prints in place. Output that arrives after the panel, or after
+ *              another plugin removed the panel's hook, also prints in place.
  */
 class DOPN_Notice_Collector {
 
@@ -70,6 +74,26 @@ class DOPN_Notice_Collector {
      * @var bool
      */
     private $rendered = false;
+
+    /**
+     * Whether another plugin removed this class's render callback.
+     *
+     * Some plugins call remove_all_actions( 'all_admin_notices' ) from
+     * in_admin_header to keep their own screen clean, which also removes the
+     * panel. Once that is detected, nothing more is held back.
+     *
+     * @since 2.5.12
+     * @var bool
+     */
+    private $renderer_removed = false;
+
+    /**
+     * Markup each callback has already placed in the panel, by callback identity.
+     *
+     * @since 2.5.12
+     * @var array<string,string>
+     */
+    private $shown_markup = array();
 
     /**
      * Normalized directories that belong to WordPress itself.
@@ -405,8 +429,8 @@ class DOPN_Notice_Collector {
                 $accepted  = isset( $callback['accepted_args'] ) ? max( 0, (int) $callback['accepted_args'] ) : 1;
                 $collector = $this;
                 $wp_filter[ $hook ]->callbacks[ $priority ][ $callback_id ]['function'] =
-                    static function ( ...$args ) use ( $collector, $original, $accepted ) {
-                        return $collector->collect_callback( $original, array_slice( $args, 0, $accepted ) );
+                    static function ( ...$args ) use ( $collector, $original, $accepted, $hook ) {
+                        return $collector->collect_callback( $original, array_slice( $args, 0, $accepted ), $hook );
                     };
                 $this->has_wrapped_callbacks = true;
             }
@@ -417,11 +441,24 @@ class DOPN_Notice_Collector {
      * Run the original callback at its original hook and capture its markup.
      * Only its display is deferred; current_filter() and callback ordering stay intact.
      *
+     * Output is printed in place instead of being captured when:
+     * - it was printed on in_admin_header and carries no notice class, so it is
+     *   page layout (the WooCommerce or ACF header, for example), not a notice;
+     * - the panel has already been printed, for example when a settings page
+     *   fires admin_notices again inside its own body. Whatever the same
+     *   callback already put in the panel is left out, so only new output
+     *   (a "settings saved" message, say) is printed;
+     * - another plugin removed the panel's render callback.
+     *
+     * @since 1.0.0
+     * @since 2.5.12 Added the $hook parameter and the in-place cases above.
+     *
      * @param callable $callback Original notice callback.
      * @param array    $args     WordPress-provided arguments.
+     * @param string   $hook     Hook the callback is running on.
      * @return mixed Callback return value, when any.
      */
-    public function collect_callback( $callback, $args ) {
+    public function collect_callback( $callback, $args, $hook = '' ) {
         $level = ob_get_level();
         ob_start();
 
@@ -441,11 +478,114 @@ class DOPN_Notice_Collector {
 
             $markup = implode( '', $chunks );
             if ( '' !== trim( $markup ) ) {
-                $this->captured[] = $this->guard_against_core_relocation( $markup );
+                $this->place_markup( $markup, $hook, $callback );
             }
+
+            $this->detect_removed_renderer();
         }
 
         return $result;
+    }
+
+    /**
+     * Captures one callback's markup for the panel, or prints it in place.
+     *
+     * @since 2.5.12
+     *
+     * @param string   $markup   Output of one wrapped callback.
+     * @param string   $hook     Hook the callback ran on.
+     * @param callable $callback Original callback that printed the markup.
+     * @return void
+     */
+    private function place_markup( $markup, $hook, $callback ) {
+        // Layout printed on in_admin_header stays where its plugin put it.
+        if ( 'in_admin_header' === $hook && ! $this->looks_like_notice( $markup ) ) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Re-emitting verbatim third-party markup in its original place.
+            echo $markup;
+            return;
+        }
+
+        $identity = $this->callback_identity( $callback );
+
+        if ( $this->rendered || $this->renderer_removed ) {
+            // When the same callback runs again, leave out what it already
+            // put in the panel and print only what is new.
+            if ( $this->rendered && '' !== $identity && isset( $this->shown_markup[ $identity ] ) ) {
+                $shown = $this->shown_markup[ $identity ];
+                $start = strpos( $markup, $shown );
+
+                if ( false !== $start ) {
+                    $markup = substr( $markup, 0, $start ) . substr( $markup, $start + strlen( $shown ) );
+                }
+
+                if ( '' === trim( $markup ) ) {
+                    return;
+                }
+            }
+
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Re-emitting verbatim third-party markup in its original place.
+            echo $markup;
+            return;
+        }
+
+        if ( '' !== $identity ) {
+            $this->shown_markup[ $identity ] = isset( $this->shown_markup[ $identity ] )
+                ? $this->shown_markup[ $identity ] . $markup
+                : $markup;
+        }
+
+        $this->captured[] = $this->guard_against_core_relocation( $markup );
+    }
+
+    /**
+     * Reports whether markup contains an element with a notice class.
+     *
+     * Uses the classes WordPress core styles as notices: notice, updated,
+     * error and update-nag.
+     *
+     * @since 2.5.12
+     *
+     * @param string $markup Markup to inspect.
+     * @return bool True when an element carries a notice class.
+     */
+    private function looks_like_notice( $markup ) {
+        if ( ! preg_match_all( '/<[a-z][a-z0-9]*\b[^>]*\bclass\s*=\s*(["\'])(.*?)\1/is', $markup, $matches ) ) {
+            return false;
+        }
+
+        foreach ( $matches[2] as $classes ) {
+            if ( preg_match( '/(?:^|\s)(?:notice|updated|error|update-nag)(?:\s|$)/', $classes ) ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Prints the panel early if another plugin removed its render callback.
+     *
+     * Plugins such as WooCommerce (Settings > Payments) and Yoast SEO call
+     * remove_all_actions( 'all_admin_notices' ) from in_admin_header. That also
+     * removes this class's render callback, and everything captured so far
+     * would never be printed. When that happens, the panel is printed right
+     * away and later output is no longer held back.
+     *
+     * @since 2.5.12
+     *
+     * @return void
+     */
+    private function detect_removed_renderer() {
+        if ( $this->rendered || $this->renderer_removed || ! $this->has_wrapped_callbacks ) {
+            return;
+        }
+
+        if ( false !== has_action( 'all_admin_notices', array( $this, 'render' ) ) ) {
+            return;
+        }
+
+        $this->renderer_removed = true;
+        $this->render();
     }
 
     /**

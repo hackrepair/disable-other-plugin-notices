@@ -98,7 +98,18 @@ class Acme_Admin {
 	'/wp-content/themes/twenty/functions.php'                                    => '<?php function sim_theme_closure() { return function () { echo "<div class=\"notice notice-info\">THEME: Install our companion plugin.</div>\n"; }; }',
 	'/wp-content/mu-plugins/host.php'                                            => '<?php function host_mu_notice() { echo "<div class=\"notice notice-warning\">HOST: Scheduled maintenance Sunday.</div>\n"; }',
 	'/wp-content/plugins/disable-other-plugin-notices/includes/self-notice.php'  => '<?php function dopn_self_notice() { echo "<div class=\"notice notice-info\">SELF: notice from this plugin itself.</div>\n"; }',
-	'/wp-content/plugins/promo/promo.php'                                        => '<?php function promo_banner() { echo "<div id=\"promo-banner\">PROMO: Go Pro, Go Limitless!</div>\n"; }',
+	'/wp-content/plugins/promo/promo.php'                                        => '<?php
+function promo_banner() { echo "<div id=\"promo-banner\">PROMO: Go Pro, Go Limitless!</div>\n"; }
+function promo_notice_banner() { echo "<div class=\"notice notice-info promo\">PROMO NOTICE: Upgrade today.</div>\n"; }
+function shop_embed_header() { echo "<div id=\"woocommerce-embedded-root\" class=\"is-embed-loading\"><div class=\"woocommerce-layout__header\">SHOP HEADER</div></div>\n"; }
+function shop_suppress_notices() { remove_all_actions( "all_admin_notices" ); }
+class Promo_Settings_Page {
+	public static $queue = array();
+	public static function notices() {
+		echo "<div class=\"notice notice-info\">STANDING NOTICE</div>\n";
+		foreach ( self::$queue as $m ) { echo "<div class=\"notice notice-success\">" . $m . "</div>\n"; }
+	}
+}',
 	'/wp-content/plugins/acme/security.php'                                      => '<?php
 function acme_security_alert() { $GLOBALS["dopn_events"][] = "alert:" . current_filter(); echo "<div class=\"notice notice-error\">SECURITY: Firewall disabled.</div>\n"; }
 function acme_security_promo() { $GLOBALS["dopn_events"][] = "promo:" . current_filter(); echo "<div class=\"notice notice-info\">SECURITY: Upgrade now.</div>\n"; }
@@ -206,6 +217,26 @@ function do_action( $hook, ...$args ) {
 		}
 	}
 	array_pop( $wp_current_filter );
+}
+function has_action( $hook, $cb = false ) {
+	global $wp_filter;
+	if ( ! isset( $wp_filter[ $hook ] ) ) {
+		return false;
+	}
+	$id = sim_id( $cb );
+	foreach ( $wp_filter[ $hook ]->callbacks as $priority => $callbacks ) {
+		if ( isset( $callbacks[ $id ] ) ) {
+			return $priority;
+		}
+	}
+	return false;
+}
+function remove_all_actions( $hook ) {
+	global $wp_filter;
+	if ( isset( $wp_filter[ $hook ] ) ) {
+		$wp_filter[ $hook ]->callbacks = array();
+	}
+	return true;
 }
 function current_filter() {
 	global $wp_current_filter;
@@ -359,6 +390,7 @@ add_action( 'all_admin_notices', sim_theme_closure(), 10 );
 // actually takes effect on the same, still-running hook.
 add_action( 'in_admin_header', 'sim_core_header_widget', -1 ); // Core: must stay untouched even on this hook.
 add_action( 'in_admin_header', 'promo_banner', 5 );
+add_action( 'in_admin_header', 'promo_notice_banner', 6 );
 
 $collector = new DOPN_Notice_Collector();
 $collector->init();
@@ -385,9 +417,9 @@ dopn_assert( 'own notice left alone', false !== strpos( $out, 'SELF: notice from
 dopn_assert( 'panel rendered', false !== $panel );
 dopn_assert( 'panel reports seven notices', false !== strpos( $out, '>7</span>' ) );
 dopn_assert( 'panel exposes server count for late banners and accessible count text', false !== strpos( $out, 'data-dopn-count="7"' ) && false !== strpos( $out, 'dopn-notices__count-text' ) );
-dopn_assert( 'in_admin_header banner grouped', false !== strpos( $out, 'PROMO: Go Pro, Go Limitless' ) );
-dopn_assert( 'in_admin_header banner printed only once', 1 === substr_count( $out, 'PROMO: Go Pro, Go Limitless' ) );
-dopn_assert( 'in_admin_header banner sits inside the panel', strpos( $out, 'PROMO: Go Pro, Go Limitless' ) > $panel );
+dopn_assert( 'in_admin_header notice-class banner grouped', strpos( $out, 'PROMO NOTICE: Upgrade today' ) > $panel );
+dopn_assert( 'in_admin_header notice-class banner printed only once', 1 === substr_count( $out, 'PROMO NOTICE: Upgrade today' ) );
+dopn_assert( 'in_admin_header output without a notice class printed once, in place', 1 === substr_count( $out, 'PROMO: Go Pro, Go Limitless' ) && strpos( $out, 'PROMO: Go Pro, Go Limitless' ) < $panel );
 dopn_assert( 'core in_admin_header widget still printed', false !== strpos( $out, 'CORE: screen meta links' ) );
 dopn_assert( 'core in_admin_header widget sits above the panel', strpos( $out, 'CORE: screen meta links' ) < $panel );
 dopn_assert( 'panel collapsed by default', false === strpos( $out, 'dopn-notices__panel open' ) );
@@ -566,6 +598,60 @@ $invoke_child = new Acme_Invoke_Child();
 $method_path = $path_method->invoke( $cached, array( $invoke_child, 'own_notice' ) );
 $invoke_path = $path_method->invoke( $cached, $invoke_child );
 dopn_assert( 'invokable object and its method keep distinct origins', false !== strpos( $method_path, '/invoke-child.php' ) && false !== strpos( $invoke_path, '/invoke-base.php' ) );
+
+/* Case 8: page layout on in_admin_header (the WooCommerce header) stays in place. */
+$wp_filter = array();
+add_action( 'in_admin_header', 'shop_embed_header', 10 );
+add_action( 'admin_notices', 'acme_review_nag', 10 );
+$layout = new DOPN_Notice_Collector();
+$layout->init();
+ob_start();
+do_action( 'in_admin_header' );
+do_action( 'admin_notices' );
+do_action( 'all_admin_notices' );
+$layout_out   = ob_get_clean();
+$layout_panel = strpos( $layout_out, 'dopn-notices' );
+dopn_assert( 'layout header printed once', 1 === substr_count( $layout_out, 'SHOP HEADER' ) );
+dopn_assert( 'layout header sits above the panel', false !== $layout_panel && strpos( $layout_out, 'SHOP HEADER' ) < $layout_panel );
+dopn_assert( 'layout header is not counted as a notice', false !== strpos( $layout_out, 'data-dopn-count="1"' ) );
+dopn_assert( 'layout header markup unchanged', false !== strpos( $layout_out, '<div id="woocommerce-embedded-root" class="is-embed-loading">' ) );
+
+/* Case 9: a settings page fires admin_notices again inside its own body. */
+$wp_filter                   = array();
+Promo_Settings_Page::$queue = array();
+add_action( 'admin_notices', array( 'Promo_Settings_Page', 'notices' ), 10 );
+$late = new DOPN_Notice_Collector();
+$late->init();
+ob_start();
+do_action( 'in_admin_header' );
+do_action( 'admin_notices' );
+do_action( 'all_admin_notices' );
+echo '<div class="wrap">PAGE BODY START';
+Promo_Settings_Page::$queue[] = 'SETTINGS SAVED';
+do_action( 'admin_notices' );
+echo 'PAGE BODY END</div>';
+$late_out   = ob_get_clean();
+$late_panel = strpos( $late_out, 'dopn-notices' );
+$body_start = strpos( $late_out, 'PAGE BODY START' );
+dopn_assert( 'message printed after the panel is shown', false !== strpos( $late_out, 'SETTINGS SAVED' ) );
+dopn_assert( 'message printed after the panel stays in the page body', strpos( $late_out, 'SETTINGS SAVED' ) > $body_start && strpos( $late_out, 'SETTINGS SAVED' ) < strpos( $late_out, 'PAGE BODY END' ) );
+dopn_assert( 'late message is printed unchanged, without below-h2', false !== strpos( $late_out, '<div class="notice notice-success">SETTINGS SAVED</div>' ) );
+dopn_assert( 'standing notice still grouped and printed once', false !== $late_panel && 1 === substr_count( $late_out, 'STANDING NOTICE' ) && strpos( $late_out, 'STANDING NOTICE' ) < $body_start );
+
+/* Case 10: another plugin removes all_admin_notices from in_admin_header. */
+$wp_filter = array();
+add_action( 'in_admin_header', 'promo_notice_banner', 5 );
+add_action( 'in_admin_header', 'shop_embed_header', 10 );
+add_action( 'in_admin_header', 'shop_suppress_notices', PHP_INT_MAX );
+$removed = new DOPN_Notice_Collector();
+$removed->init();
+ob_start();
+do_action( 'in_admin_header' );
+do_action( 'admin_notices' );
+do_action( 'all_admin_notices' );
+$removed_out = ob_get_clean();
+dopn_assert( 'layout header survives a plugin removing all_admin_notices', 1 === substr_count( $removed_out, 'SHOP HEADER' ) );
+dopn_assert( 'captured notice still printed after the render hook was removed', 1 === substr_count( $removed_out, 'PROMO NOTICE: Upgrade today' ) );
 
 /* ------------------------------------------------------------------------ */
 
